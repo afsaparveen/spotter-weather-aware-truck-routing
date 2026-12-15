@@ -4,7 +4,9 @@
 from datetime import datetime, timedelta, timezone
 import math
 import requests
-
+from django.core.cache import cache
+import hashlib
+import json
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
@@ -64,6 +66,86 @@ def point_at_distance(coords, cumulative, target):
 
 # Retrieve weather for all route checkpoints.
 def fetch_weather(points, times):
+
+    cache_data = {
+        "points": [
+            [round(p[0], 4), round(p[1], 4)]
+            for p in points
+        ],
+        "times": [
+            t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:00")
+            for t in times
+        ]
+    }
+
+    cache_key = "weather_" + hashlib.md5(
+        json.dumps(cache_data, sort_keys=True).encode()
+    ).hexdigest()
+
+    cached_weather = cache.get(cache_key)
+
+    if cached_weather is not None:
+        return cached_weather
+
+    lats = ",".join(str(p[1]) for p in points)
+    lons = ",".join(str(p[0]) for p in points)
+
+    params = {
+        "latitude": lats,
+        "longitude": lons,
+        "hourly": "wind_speed_10m,precipitation,rain,snowfall",
+        "wind_speed_unit": "mph",
+        "precipitation_unit": "inch",
+        "snowfall_unit": "inch",
+        "forecast_days": 3,
+        "timezone": "UTC"
+    }
+
+    response = requests.get(
+        WEATHER_URL,
+        params=params,
+        timeout=25
+    )
+
+    response.raise_for_status()
+
+    payload = response.json()
+
+    datasets = payload if isinstance(payload, list) else [payload]
+
+    output = []
+
+    for i, dataset in enumerate(datasets):
+
+        hourly = dataset.get("hourly", {})
+        stamps = hourly.get("time", [])
+
+        if not stamps:
+            raise ValueError("Weather provider returned no hourly forecast.")
+
+        target = cache_data["times"][i]
+
+        idx = min(
+            range(len(stamps)),
+            key=lambda j: abs(
+                datetime.fromisoformat(stamps[j])
+                - datetime.fromisoformat(target)
+            )
+        )
+
+        output.append({
+            key: (hourly.get(key) or [0])[idx] or 0
+            for key in [
+                "wind_speed_10m",
+                "rain",
+                "snowfall",
+                "precipitation"
+            ]
+        })
+
+    cache.set(cache_key, output, timeout=600)
+
+    return output
 
     lats = ','.join(
         str(round(p[1], 5)) for p in points
