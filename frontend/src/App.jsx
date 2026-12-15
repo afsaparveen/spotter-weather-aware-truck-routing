@@ -68,7 +68,6 @@ export default function App() {
     toLocalInput(new Date(Date.now() + 3600000))
   );
 
-  // Initial defaults match the Chicago example.
   const [load, setLoad] = useState('28000');
   const [unitSystem, setUnitSystem] = useState('imperial');
   const [countryCode, setCountryCode] = useState('us');
@@ -167,9 +166,7 @@ export default function App() {
       setCountryCode(detectedCountry);
       setUnitSystem(detectedUnits);
       setLoad(
-        String(
-          Number(convertedDisplayLoad.toFixed(2))
-        )
+        String(Number(convertedDisplayLoad.toFixed(2)))
       );
 
       // Request route alternatives.
@@ -517,8 +514,9 @@ export default function App() {
                   >
 
                     <TileLayer
-                      attribution="&copy; OpenStreetMap contributors"
-                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      attribution="Tiles &copy; Esri — Sources: Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS User Community"
+                      url="https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+                      maxZoom={19}
                     />
 
                     {routes.map(route => (
